@@ -1,7 +1,7 @@
 // Creates the stable/testing/next release issues from the issue templates.
 // Called by .github/workflows/create-release-issues.yml through
 // actions/github-script; tested by create-release-issues.test.js
-// (`node --test .github/scripts/`).
+// (`node --test .github/scripts/create-release-issues.test.js`).
 
 'use strict';
 
@@ -74,7 +74,9 @@ function templateBody(stream, readFile = fs.readFileSync) {
   } catch (e) {
     throw new Error(`Template ${file} could not be read: ${e.message}`);
   }
-  const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
+  const frontMatter = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
+  if (!frontMatter.test(text)) throw new Error(`Template ${file} has no front matter.`);
+  const body = text.replace(frontMatter, '').trim();
   if (!body) throw new Error(`Template ${file} is empty.`);
   return body;
 }
@@ -135,8 +137,12 @@ async function run({ github, context, core, env = process.env, now = new Date(),
       } catch (e) {
         if (report.failed.length) throw e;
         // Stop at the first failure: it is usually shared (permissions, rate
-        // limit). Never retry automatically, the issue may have been created.
-        report.failed.push(`${stream}: ${e.message}`);
+        // limit). Never retry automatically. Only a 4xx answer proves the issue
+        // was not created; timeouts and 5xx may hide a created issue.
+        const definite = Number.isInteger(e.status) && e.status >= 400 && e.status < 500;
+        report.failed.push(definite
+          ? `${stream}: ${e.message}`
+          : `${stream}: outcome unknown (${e.message}); check the issues list before running again`);
         report.notAttempted.push(...todo.slice(i + 1));
         throw new Error(`Creating the ${stream} issue failed: ${e.message}`);
       }

@@ -12,7 +12,7 @@ const lib = require('./create-release-issues.js');
 const ROOT = path.join(__dirname, '..', '..');
 const MONDAY = new Date('2026-11-30T09:00:00Z');
 
-function fakes({ issues = [], failOn = null, noUrlOn = null, pages = 1 } = {}) {
+function fakes({ issues = [], failOn = null, noUrlOn = null, timeoutOn = null, pages = 1 } = {}) {
   const calls = { create: [], list: 0 };
   const summary = {
     parts: [],
@@ -27,7 +27,10 @@ function fakes({ issues = [], failOn = null, noUrlOn = null, pages = 1 } = {}) {
         listForRepo: Symbol('listForRepo'),
         async create(args) {
           calls.create.push(args);
-          if (failOn === args.title.split(':')[0]) throw new Error('HTTP 403');
+          if (failOn === args.title.split(':')[0]) {
+            throw Object.assign(new Error('HTTP 403'), { status: 403 });
+          }
+          if (timeoutOn === args.title.split(':')[0]) throw new Error('socket hang up');
           if (noUrlOn === args.title.split(':')[0]) return { data: {} };
           return { data: { html_url: `https://github.com/o/r/issues/${100 + calls.create.length}` } };
         },
@@ -188,6 +191,23 @@ test('failure after one creation stops, reports created/failed/not attempted', a
   assert.match(text, /# Created\n- stable: https:\/\/github.com\/o\/r\/issues\/101/);
   assert.match(text, /# Failed\n- testing: HTTP 403/);
   assert.match(text, /# Not attempted\n- next/);
+});
+
+test('a create error without an HTTP 4xx is reported as outcome unknown', async () => {
+  const r = await run({ DRY_RUN: 'false', CONFIRM: 'CREATE' }, { timeoutOn: 'testing' });
+  assert.match(r.error.message, /testing issue failed: socket hang up/);
+  assert.equal(r.calls.create.length, 2);
+  const text = r.summary.parts.join('\n');
+  assert.match(text, /# Created\n- stable: /);
+  assert.match(text, /# Failed\n- testing: outcome unknown \(socket hang up\)/);
+  assert.match(text, /# Not attempted\n- next/);
+});
+
+test('a template without front matter is rejected before any creation', async () => {
+  const readFile = file => (file.endsWith('testing.md') ? 'no front matter' : readTemplate(file));
+  const r = await run({ DRY_RUN: 'false', CONFIRM: 'CREATE' }, {}, readFile);
+  assert.match(r.error.message, /testing\.md has no front matter/);
+  assert.equal(r.calls.create.length, 0);
 });
 
 test('an ambiguous create response is reported as possibly created, not retried', async () => {
