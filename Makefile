@@ -5,7 +5,7 @@ syntax-check:
 	@find release-notes -iname '*.yml' | sort | xargs -n1 python3 ci/check-release-notes.py
 
 test-scripts:
-	@node --test .github/scripts/
+	@node --test .github/scripts/create-release-issues.test.js
 
 print-rollouts:
 	@find updates -iname '*.json' -printf '%f\n' | cut -f1 -d. | sort | xargs ./rollout.py print

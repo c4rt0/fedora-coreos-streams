@@ -38,7 +38,8 @@ permissions:
   issues: write
 
 # One creator at a time, whatever streams were selected; a running creator is
-# never cancelled. Issues opened by hand at the same moment are not covered.
+# never cancelled. GitHub keeps only the newest waiting run, and issues opened
+# by hand at the same moment are not covered.
 concurrency:
   group: create-release-issues
   cancel-in-progress: false

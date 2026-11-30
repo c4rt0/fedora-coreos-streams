@@ -34,7 +34,9 @@ An issue counts as existing when its title is the expected one, optionally
 followed by the version (for example
 `stable: new release on 2026-12-15 (43.20261214.3.0)`). Existing issues are
 skipped and listed in the summary, including closed ones: reopen a closed issue
-or create a new one by hand if that is really what you want. Runs never overlap.
+or create a new one by hand if that is really what you want. Runs never overlap;
+if you start another run while one is still waiting, GitHub keeps only the
+newest waiting run.
 If creating an issue fails, the run stops there, lists what was created, what
 failed and what was not attempted, and does not retry; check the issue list
 before running it again.

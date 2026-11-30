@@ -125,9 +125,15 @@ async function run({ github, context, core, env = process.env, now = new Date(),
           owner, repo, title, body: bodies[stream], labels: LABELS,
         });
         const url = res && res.data && res.data.html_url;
-        if (!url) throw new Error('GitHub returned no issue URL; check the issues list before retrying.');
+        if (!url) {
+          // GitHub may have created it anyway: never assume it is absent.
+          report.failed.push(`${stream}: possibly created (GitHub returned no issue link); check the issues list before running again`);
+          report.notAttempted.push(...todo.slice(i + 1));
+          throw new Error(`The ${stream} issue was possibly created but GitHub returned no link.`);
+        }
         report.created.push(`${stream}: ${url}`);
       } catch (e) {
+        if (report.failed.length) throw e;
         // Stop at the first failure: it is usually shared (permissions, rate
         // limit). Never retry automatically, the issue may have been created.
         report.failed.push(`${stream}: ${e.message}`);
@@ -138,7 +144,13 @@ async function run({ github, context, core, env = process.env, now = new Date(),
   } catch (e) {
     error = e;
   }
-  await writeSummary(core, report, error);
+  try {
+    await writeSummary(core, report, error);
+  } catch (summaryError) {
+    // Never let a summary problem hide the real result.
+    core.warning && core.warning(`Could not write the run summary: ${summaryError.message}`);
+    if (!error) throw summaryError;
+  }
   if (error) throw error;
   return report;
 }

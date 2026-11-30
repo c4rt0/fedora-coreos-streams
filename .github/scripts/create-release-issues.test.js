@@ -190,11 +190,33 @@ test('failure after one creation stops, reports created/failed/not attempted', a
   assert.match(text, /# Not attempted\n- next/);
 });
 
-test('an ambiguous create response is a failure, not retried', async () => {
+test('an ambiguous create response is reported as possibly created, not retried', async () => {
   const r = await run({ DRY_RUN: 'false', CONFIRM: 'CREATE' }, { noUrlOn: 'stable' });
-  assert.match(r.error.message, /no issue URL/);
+  assert.match(r.error.message, /possibly created/);
   assert.equal(r.calls.create.length, 1);
-  assert.deepEqual(r.report, null);
+  const text = r.summary.parts.join('\n');
+  assert.match(text, /# Failed\n- stable: possibly created/);
+  assert.match(text, /# Not attempted\n- testing\n- next/);
+});
+
+test('a failure listing issues is summarised and creates nothing', async () => {
+  const f = fakes();
+  f.github.paginate = async () => { throw new Error('HTTP 502'); };
+  await assert.rejects(lib.run({ ...f, env: env({ DRY_RUN: 'false', CONFIRM: 'CREATE' }),
+    now: MONDAY, readFile: readTemplate }), /HTTP 502/);
+  assert.equal(f.calls.create.length, 0);
+  assert.ok(f.summary.written);
+  assert.ok(f.summary.parts.includes('HTTP 502'));
+});
+
+test('a summary write failure does not hide the original error', async () => {
+  const f = fakes({ failOn: 'stable' });
+  f.summary.write = async () => { throw new Error('summary broke'); };
+  const warnings = [];
+  f.core.warning = m => warnings.push(m);
+  await assert.rejects(lib.run({ ...f, env: env({ DRY_RUN: 'false', CONFIRM: 'CREATE' }),
+    now: MONDAY, readFile: readTemplate }), /stable issue failed: HTTP 403/);
+  assert.match(warnings[0], /summary broke/);
 });
 
 // --- workflow wiring ----------------------------------------------------------------
