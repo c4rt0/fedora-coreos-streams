@@ -17,8 +17,11 @@ workflow from the Actions tab.
 Leave the date blank to use the Tuesday two weeks after the current release
 week. Running it on Monday through Friday during the same release week produces
 the same date. Alternatively, enter an approximate release date explicitly.
-The **dry run** option is enabled by default and previews the stable, testing,
-and next issue titles without creating anything. Type `CREATE` as confirmation
+The **stable**, **testing** and **next** checkboxes choose which issues to
+create; all three are selected by default. For a release of a single stream,
+such as an extra `next` release, select only that stream.
+The **dry run** option is enabled by default and previews the selected issue
+titles without creating anything. Type `CREATE` as confirmation
 even for a dry run. After reviewing the preview, disable **dry run** and run it
 again to create the issues from their templates. Existing issues with the same
 stream and date are skipped.
@@ -29,12 +32,15 @@ shows the selected mode, release date, and planned issue titles. A dry run looks
 like this:
 
 ```
-Mode: dry run
-Release date: 2026-09-29
-Would create:
-stable: stable: new release on 2026-09-29
-testing: testing: new release on 2026-09-29
-next: next: new release on 2026-09-29
+Release issues
+- Mode: dry run
+- Release date: 2026-09-29
+- Streams: stable, testing, next
+
+Would create
+- stable: new release on 2026-09-29
+- testing: new release on 2026-09-29
+- next: new release on 2026-09-29
 ```
 
 <details>

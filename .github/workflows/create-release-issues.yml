@@ -8,6 +8,21 @@ on:
         description: "Approximate release date (YYYY-MM-DD; blank uses Tuesday two weeks after this release week)"
         required: false
         type: string
+      stable:
+        description: "Create the stable issue"
+        required: true
+        default: true
+        type: boolean
+      testing:
+        description: "Create the testing issue"
+        required: true
+        default: true
+        type: boolean
+      next:
+        description: "Create the next issue"
+        required: true
+        default: true
+        type: boolean
       dry_run:
         description: "Dry run: preview issue creation without creating issues (recommended for testing)"
         required: true
@@ -35,6 +50,9 @@ jobs:
         env:
           RELEASE_DATE: ${{ inputs.release_date }}
           DRY_RUN: ${{ inputs.dry_run }}
+          CREATE_STABLE: ${{ inputs.stable }}
+          CREATE_TESTING: ${{ inputs.testing }}
+          CREATE_NEXT: ${{ inputs.next }}
           CONFIRM: ${{ inputs.confirm }}
         with:
           script: |
@@ -65,7 +83,15 @@ jobs:
               github.rest.issues.listForRepo,
               { owner, repo, state: 'open', per_page: 100 }
             );
-            const streams = ['stable', 'testing', 'next'];
+            const isTrue = value => (value || '').trim().toLowerCase() === 'true';
+            const streams = [
+              ['stable', process.env.CREATE_STABLE],
+              ['testing', process.env.CREATE_TESTING],
+              ['next', process.env.CREATE_NEXT],
+            ].filter(([, enabled]) => isTrue(enabled)).map(([stream]) => stream);
+            if (!streams.length) {
+              throw new Error('Select at least one stream (stable, testing or next).');
+            }
             const planned = [];
             const created = [];
             const skipped = [];
@@ -84,7 +110,8 @@ jobs:
                 .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
                 .trim();
               if (dryRun) {
-                planned.push(`${stream}: ${title}`);
+                // The title already starts with the stream name.
+                planned.push(title);
                 continue;
               }
 
@@ -100,6 +127,7 @@ jobs:
 
             core.info(`Mode: ${dryRun ? 'dry run' : 'create'}`);
             core.info(`Release date: ${releaseDate}`);
+            core.info(`Streams: ${streams.join(', ')}`);
             if (planned.length) {
               core.info(`Would create:\n${planned.join('\n')}`);
             }
@@ -112,22 +140,23 @@ jobs:
 
             const summary = core.summary
               .addHeading('Release issues')
-              .addRaw(`Mode: ${dryRun ? 'dry run' : 'create'}`)
-              .addRaw(`\nRelease date: ${releaseDate}`);
+              .addList([
+                `Mode: ${dryRun ? 'dry run' : 'create'}`,
+                `Release date: ${releaseDate}`,
+                `Streams: ${streams.join(', ')}`,
+              ]);
             if (dryRun) {
-              summary.addRaw(
-                planned.length
-                  ? `\n\nWould create:\n${planned.join('\n')}`
-                  : '\n\nNo new issues would be created.'
-              );
+              summary.addHeading('Would create', 3);
+              planned.length
+                ? summary.addList(planned)
+                : summary.addRaw('No new issues would be created.', true);
             } else {
-              summary.addRaw(
-                created.length
-                  ? `\n\nCreated:\n${created.join('\n')}`
-                  : '\n\nNo new issues created.'
-              );
+              summary.addHeading('Created', 3);
+              created.length
+                ? summary.addList(created)
+                : summary.addRaw('No new issues created.', true);
             }
             if (skipped.length) {
-              summary.addRaw(`\n\nSkipped existing:\n${skipped.join('\n')}`);
+              summary.addHeading('Skipped existing', 3).addList(skipped);
             }
             await summary.write();
