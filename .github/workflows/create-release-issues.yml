@@ -29,13 +29,19 @@ on:
         default: true
         type: boolean
       confirm:
-        description: "Type CREATE to authorize the preview or issue creation"
-        required: true
+        description: "Type CREATE to create issues (not needed for a dry run)"
+        required: false
         type: string
 
 permissions:
   contents: read
   issues: write
+
+# One creator at a time, whatever streams were selected; a running creator is
+# never cancelled. Issues opened by hand at the same moment are not covered.
+concurrency:
+  group: create-release-issues
+  cancel-in-progress: false
 
 jobs:
   create-release-issues:
@@ -50,113 +56,11 @@ jobs:
         env:
           RELEASE_DATE: ${{ inputs.release_date }}
           DRY_RUN: ${{ inputs.dry_run }}
+          CONFIRM: ${{ inputs.confirm }}
           CREATE_STABLE: ${{ inputs.stable }}
           CREATE_TESTING: ${{ inputs.testing }}
           CREATE_NEXT: ${{ inputs.next }}
-          CONFIRM: ${{ inputs.confirm }}
         with:
           script: |
-            const fs = require('fs');
-
-            if (process.env.CONFIRM.trim().toUpperCase() !== 'CREATE') {
-              throw new Error('Confirmation failed: enter CREATE to continue.');
-            }
-
-            let releaseDate = process.env.RELEASE_DATE.trim();
-            if (!releaseDate) {
-              const nextRelease = new Date();
-              // Anchor to this release week's Tuesday. This keeps runs from
-              // Monday through Friday aligned to the same next date.
-              const daysToReleaseWeekTuesday = 2 - nextRelease.getUTCDay();
-              nextRelease.setUTCDate(
-                nextRelease.getUTCDate() + daysToReleaseWeekTuesday + 14
-              );
-              releaseDate = nextRelease.toISOString().slice(0, 10);
-            }
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
-              throw new Error(`Invalid release date: ${releaseDate}`);
-            }
-            const dryRun = process.env.DRY_RUN.trim().toLowerCase() === 'true';
-
-            const { owner, repo } = context.repo;
-            const openIssues = await github.paginate(
-              github.rest.issues.listForRepo,
-              { owner, repo, state: 'open', per_page: 100 }
-            );
-            const isTrue = value => (value || '').trim().toLowerCase() === 'true';
-            const streams = [
-              ['stable', process.env.CREATE_STABLE],
-              ['testing', process.env.CREATE_TESTING],
-              ['next', process.env.CREATE_NEXT],
-            ].filter(([, enabled]) => isTrue(enabled)).map(([stream]) => stream);
-            if (!streams.length) {
-              throw new Error('Select at least one stream (stable, testing or next).');
-            }
-            const planned = [];
-            const created = [];
-            const skipped = [];
-
-            for (const stream of streams) {
-              const title = `${stream}: new release on ${releaseDate}`;
-              const existing = openIssues.find(issue => issue.title === title);
-              if (existing) {
-                skipped.push(`${stream}: ${existing.html_url}`);
-                continue;
-              }
-
-              const templatePath = `.github/ISSUE_TEMPLATE/${stream}.md`;
-              const template = fs.readFileSync(templatePath, 'utf8');
-              const body = template
-                .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
-                .trim();
-              if (dryRun) {
-                // The title already starts with the stream name.
-                planned.push(title);
-                continue;
-              }
-
-              const issue = await github.rest.issues.create({
-                owner,
-                repo,
-                title,
-                body,
-                labels: ['jira', 'kind/release'],
-              });
-              created.push(`${stream}: ${issue.data.html_url}`);
-            }
-
-            core.info(`Mode: ${dryRun ? 'dry run' : 'create'}`);
-            core.info(`Release date: ${releaseDate}`);
-            core.info(`Streams: ${streams.join(', ')}`);
-            if (planned.length) {
-              core.info(`Would create:\n${planned.join('\n')}`);
-            }
-            if (created.length) {
-              core.info(`Created:\n${created.join('\n')}`);
-            }
-            if (skipped.length) {
-              core.info(`Skipped existing issues:\n${skipped.join('\n')}`);
-            }
-
-            const summary = core.summary
-              .addHeading('Release issues')
-              .addList([
-                `Mode: ${dryRun ? 'dry run' : 'create'}`,
-                `Release date: ${releaseDate}`,
-                `Streams: ${streams.join(', ')}`,
-              ]);
-            if (dryRun) {
-              summary.addHeading('Would create', 3);
-              planned.length
-                ? summary.addList(planned)
-                : summary.addRaw('No new issues would be created.', true);
-            } else {
-              summary.addHeading('Created', 3);
-              created.length
-                ? summary.addList(created)
-                : summary.addRaw('No new issues created.', true);
-            }
-            if (skipped.length) {
-              summary.addHeading('Skipped existing', 3).addList(skipped);
-            }
-            await summary.write();
+            const { run } = require('./.github/scripts/create-release-issues.js');
+            await run({ github, context, core });

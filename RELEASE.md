@@ -14,17 +14,30 @@ repository. An overview of the process can be seen in
 Those issues are generally created at the end of the previous release. To
 create the next set of release issues, run the **Create release issues**
 workflow from the Actions tab.
+Run it once for the intended release date and streams; the stable, testing
+and next checklists all point to it, so the first executor to get there runs
+it and the others find their issue already created.
+
 Leave the date blank to use the Tuesday two weeks after the current release
-week. Running it on Monday through Friday during the same release week produces
-the same date. Alternatively, enter an approximate release date explicitly.
+week. Running it on Monday through Saturday of the same release week produces
+the same date (UTC); on Sunday the next week starts. For anything else, such as
+a weekly `next` release, enter the approximate release date explicitly.
 The **stable**, **testing** and **next** checkboxes choose which issues to
 create; all three are selected by default. For a release of a single stream,
-such as an extra `next` release, select only that stream.
+select only that stream.
 The **dry run** option is enabled by default and previews the selected issue
-titles without creating anything. Type `CREATE` as confirmation
-even for a dry run. After reviewing the preview, disable **dry run** and run it
-again to create the issues from their templates. Existing issues with the same
-stream and date are skipped.
+titles without creating anything; it does not need a confirmation. After
+reviewing the preview, disable **dry run**, type `CREATE` as confirmation and
+run it again to create the issues from their templates.
+
+An issue counts as existing when its title is the expected one, optionally
+followed by the version (for example
+`stable: new release on 2026-12-15 (43.20261214.3.0)`). Existing issues are
+skipped and listed in the summary, including closed ones: reopen a closed issue
+or create a new one by hand if that is really what you want. Runs never overlap.
+If creating an issue fails, the run stops there, lists what was created, what
+failed and what was not attempted, and does not retry; check the issue list
+before running it again.
 
 After starting a run, open the workflow run, then the **Create stable, testing,
 and next issues** job and its **Create release issues** step. The run summary
